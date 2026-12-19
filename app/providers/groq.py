@@ -1,0 +1,95 @@
+import httpx
+
+from app.config import GROQ_API_KEY, GROQ_MODEL
+from app.providers.base import (
+    LLMProvider,
+    ProviderError,
+    ProviderConfigurationError,
+    ProviderTimeoutError,
+)
+
+
+class GroqProvider(LLMProvider):
+
+    def __init__(self):
+        self.api_key = GROQ_API_KEY
+        self.model = GROQ_MODEL
+
+        self.url = (
+            "https://api.groq.com/openai/v1/chat/completions"
+        )
+
+    async def generate(self, prompt: str) -> str:
+
+        # Check configuration
+        if not self.api_key:
+            raise ProviderConfigurationError(
+                "Groq API key is missing."
+            )
+
+        if not self.model:
+            raise ProviderConfigurationError(
+                "Groq model is not configured."
+            )
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+
+        payload = {
+            "model": self.model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt,
+                }
+            ],
+        }
+
+        try:
+            async with httpx.AsyncClient(
+                timeout=30.0
+            ) as client:
+
+                response = await client.post(
+                    self.url,
+                    headers=headers,
+                    json=payload,
+                )
+
+                response.raise_for_status()
+
+                data = response.json()
+
+                generated_text = (
+                    data["choices"][0]["message"]["content"]
+                )
+
+                if not generated_text:
+                    raise ProviderError(
+                        "Groq returned an empty response."
+                    )
+
+                return generated_text
+
+        except httpx.TimeoutException as error:
+            raise ProviderTimeoutError(
+                "Groq request timed out."
+            ) from error
+
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(
+                f"Groq API returned HTTP "
+                f"{error.response.status_code}."
+            ) from error
+
+        except httpx.RequestError as error:
+            raise ProviderError(
+                f"Could not connect to Groq: {error}"
+            ) from error
+
+        except (KeyError, IndexError, TypeError, ValueError) as error:
+            raise ProviderError(
+                "Groq returned an unexpected response."
+            ) from error
