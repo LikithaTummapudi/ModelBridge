@@ -2,21 +2,25 @@ from fastapi import FastAPI, HTTPException
 
 from app.schemas import GenerateRequest, GenerateResponse
 
-from app.providers.gemini import GeminiProvider
+from app.providers.registry import get_provider
 
 from app.providers.base import (
     ProviderError,
     ProviderConfigurationError,
-    ProviderTimeoutError
+    ProviderTimeoutError,
 )
 
-app = FastAPI(title="ModelBridge") #application instance created
+#application instance created
+app = FastAPI(
+    title="ModelBridge",
+    description="A unified gateway for multiple LLM providers",
+    version="1.0.0",
+)         
 
-gemini_provider = GeminiProvider()
 
 # Home endpoint
 @app.get("/")
-def home():
+async def home():
     return {
         "message": "Welcome to ModelBridge!"   #fastAPI automatically converts the dictionary to JSON response.
     }
@@ -24,7 +28,7 @@ def home():
 
 # Health endpoint
 @app.get("/health")
-def health_check():
+async def health_check():
     return {
         "status": "healthy",
         "service": "ModelBridge"
@@ -32,33 +36,49 @@ def health_check():
 
 
 # Generate endpoint
-@app.post("/generate", response_model=GenerateResponse)
+@app.post(
+    "/generate",
+    response_model=GenerateResponse
+)
 async def generate(request: GenerateRequest):
 
     try:
-        output = await gemini_provider.generate(request.prompt)
 
-        return {
-            "status": "success",
-            "provider": "gemini",
-            "model": gemini_provider.model,
-            "output": output
-        }
+        provider = get_provider(request.provider)
 
-    except ProviderConfigurationError as exc:
+        output = await provider.generate(request.prompt)
+
+        return GenerateResponse(
+            status="success",
+            provider=request.provider,
+            model=provider.model,
+            output=output,
+        )
+
+    except ProviderConfigurationError as error:
+
         raise HTTPException(
             status_code=500,
-            detail=str(exc)
+            detail=str(error)
         )
 
-    except ProviderTimeoutError as exc:
+    except ProviderTimeoutError as error:
+
         raise HTTPException(
             status_code=504,
-            detail=str(exc)
+            detail=str(error)
         )
 
-    except ProviderError:
+    except ProviderError as error:
+
         raise HTTPException(
             status_code=502,
-            detail="LLM provider failed to generate a response."
+            detail=str(error)
+        )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
         )
