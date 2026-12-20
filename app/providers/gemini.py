@@ -5,9 +5,11 @@ from app.providers.base import (
     LLMProvider,
     ProviderError,
     ProviderConfigurationError,
-    ProviderTimeoutError
+    ProviderTimeoutError,
+    ProviderConnectionError,
+    ProviderAuthenticationError,
+    ProviderRequestError,
 )
-
 
 class GeminiProvider(LLMProvider):
 
@@ -81,17 +83,40 @@ class GeminiProvider(LLMProvider):
 
                 return generated_text
 
-        except httpx.TimeoutException as exc:
-            raise ProviderTimeoutError(
-                "Gemini request timed out."
-            ) from exc
+        except httpx.TimeoutException as error:
+                    raise ProviderTimeoutError(
+                    "Gemini request timed out."
+            ) from error
 
-        except httpx.HTTPStatusError as exc:
-            raise ProviderError(
-                f"Gemini returned HTTP {exc.response.status_code}."
-            ) from exc
+        except httpx.HTTPStatusError as error:
 
-        except httpx.RequestError as exc:
+            status_code = error.response.status_code
+
+            if status_code == 401:
+                raise ProviderAuthenticationError(
+                    "Gemini authentication failed."
+                ) from error
+
+            if status_code == 400:
+                raise ProviderRequestError(
+                    "Gemini rejected the request."
+                ) from error
+
             raise ProviderError(
+                f"Gemini API returned HTTP {status_code}."
+            ) from error
+
+        except httpx.RequestError as error:
+            raise ProviderConnectionError(
                 "Could not connect to Gemini."
-            ) from exc
+            ) from error
+
+        except (
+            KeyError,
+            IndexError,
+            TypeError,
+            ValueError,
+        ) as error:
+            raise ProviderError(
+                "Gemini returned an unexpected response."
+            ) from error

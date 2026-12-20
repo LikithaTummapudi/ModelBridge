@@ -6,6 +6,9 @@ from app.providers.base import (
     ProviderError,
     ProviderConfigurationError,
     ProviderTimeoutError,
+    ProviderConnectionError,
+    ProviderAuthenticationError,
+    ProviderRequestError,
 )
 
 
@@ -79,17 +82,34 @@ class GroqProvider(LLMProvider):
             ) from error
 
         except httpx.HTTPStatusError as error:
+
+            status_code = error.response.status_code
+
+            if status_code == 401:
+                raise ProviderAuthenticationError(
+                    "Groq authentication failed."
+                ) from error
+
+            if status_code == 400:
+                raise ProviderRequestError(
+                    "Groq rejected the request."
+                ) from error
+
             raise ProviderError(
-                f"Groq API returned HTTP "
-                f"{error.response.status_code}."
+                f"Groq API returned HTTP {status_code}."
             ) from error
 
         except httpx.RequestError as error:
-            raise ProviderError(
-                f"Could not connect to Groq: {error}"
+            raise ProviderConnectionError(
+                "Could not connect to Groq."
             ) from error
 
-        except (KeyError, IndexError, TypeError, ValueError) as error:
+        except (
+            KeyError,
+            IndexError,
+            TypeError,
+            ValueError,
+        ) as error:
             raise ProviderError(
                 "Groq returned an unexpected response."
             ) from error

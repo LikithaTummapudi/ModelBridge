@@ -1,5 +1,7 @@
 from fastapi import FastAPI, HTTPException
 
+from app.providers.router import generate_with_fallback
+
 from app.schemas import GenerateRequest, GenerateResponse
 
 from app.providers.registry import get_provider
@@ -44,21 +46,36 @@ async def generate(request: GenerateRequest):
 
     try:
 
-        provider = get_provider(request.provider)
-
-        output = await provider.generate(request.prompt)
+        result = await generate_with_fallback(
+            prompt=request.prompt,
+            primary_provider=request.provider,
+        )
 
         return GenerateResponse(
             status="success",
-            provider=request.provider,
-            model=provider.model,
-            output=output,
+            provider=result["provider"],
+            model=result["model"],
+            output=result["output"],
         )
 
     except ProviderConfigurationError as error:
 
         raise HTTPException(
             status_code=500,
+            detail=str(error)
+        )
+
+    except ProviderAuthenticationError as error:
+
+        raise HTTPException(
+            status_code=502,
+            detail=str(error)
+        )
+
+    except ProviderRequestError as error:
+
+        raise HTTPException(
+            status_code=400,
             detail=str(error)
         )
 
@@ -69,6 +86,13 @@ async def generate(request: GenerateRequest):
             detail=str(error)
         )
 
+    except ProviderConnectionError as error:
+
+        raise HTTPException(
+            status_code=502,
+            detail=str(error)
+        )
+
     except ProviderError as error:
 
         raise HTTPException(
@@ -76,9 +100,4 @@ async def generate(request: GenerateRequest):
             detail=str(error)
         )
 
-    except ValueError as error:
-
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
+    
