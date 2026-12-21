@@ -83,6 +83,7 @@ async def generate_with_fallback(
             "provider": primary_provider,
             "model": primary.model,
             "output": output,
+            "fallback_used": False
         }
 
     except TRANSIENT_ERRORS as primary_error:
@@ -105,6 +106,7 @@ async def generate_with_fallback(
                 "provider": fallback_name,
                 "model": fallback.model,
                 "output": output,
+                "fallback_used": True
             }
 
         except TRANSIENT_ERRORS as fallback_error:
