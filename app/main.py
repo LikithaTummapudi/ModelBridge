@@ -38,10 +38,7 @@ async def health_check():
 
 
 # Generate endpoint
-@app.post(
-    "/generate",
-    response_model=GenerateResponse
-)
+@app.post("/generate",response_model=GenerateResponse)
 async def generate(request: GenerateRequest):
 
     try:

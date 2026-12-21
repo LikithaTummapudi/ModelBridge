@@ -1,3 +1,4 @@
+
 from abc import ABC, abstractmethod
 
 
@@ -29,4 +30,15 @@ class ProviderAuthenticationError(ProviderError):
 
 
 class ProviderRequestError(ProviderError):
+    pass
+
+
+class ProviderRateLimitError(ProviderError):
+
+    def __init__(self, message, retry_after=None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+#Used for temporary server-side failures such as HTTP 500, 502, 503 and 504.
+class ProviderUnavailableError(ProviderError):
     pass

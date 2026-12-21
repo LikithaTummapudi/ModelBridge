@@ -1,6 +1,7 @@
 import httpx
 
 from app.config import GEMINI_API_KEY, GEMINI_MODEL
+
 from app.providers.base import (
     LLMProvider,
     ProviderError,
@@ -9,6 +10,8 @@ from app.providers.base import (
     ProviderConnectionError,
     ProviderAuthenticationError,
     ProviderRequestError,
+    ProviderRateLimitError,
+    ProviderUnavailableError,
 )
 
 class GeminiProvider(LLMProvider):
@@ -83,9 +86,10 @@ class GeminiProvider(LLMProvider):
 
                 return generated_text
 
+        
         except httpx.TimeoutException as error:
-                    raise ProviderTimeoutError(
-                    "Gemini request timed out."
+            raise ProviderTimeoutError(
+                "Gemini request timed out."
             ) from error
 
         except httpx.HTTPStatusError as error:
@@ -100,6 +104,32 @@ class GeminiProvider(LLMProvider):
             if status_code == 400:
                 raise ProviderRequestError(
                     "Gemini rejected the request."
+                ) from error
+
+            if status_code == 429:
+
+                retry_after = error.response.headers.get(
+                    "Retry-After"
+                )
+
+                try:
+                    retry_after = (
+                        float(retry_after)
+                        if retry_after is not None
+                        else None
+                    )
+                except ValueError:
+                    retry_after = None
+
+                raise ProviderRateLimitError(
+                    "Gemini rate limit exceeded.",
+                    retry_after=retry_after,
+                ) from error
+
+            if status_code in (500, 502, 503, 504):
+                raise ProviderUnavailableError(
+                    f"Gemini is temporarily unavailable: "
+                    f"HTTP {status_code}."
                 ) from error
 
             raise ProviderError(
